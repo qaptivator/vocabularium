@@ -89,7 +89,26 @@ class Tween {
 	}
 
 	const tweens = []
-	const cameraState = { y: 0 }
+	const cameraState = { y: 0, bobbleX: 0, bobbleY: 0, bobbleRotation: 0 }
+	let timeSinceLastInput = 0
+
+	// Create vignette effect - fade at top
+	const vignette = new Graphics()
+	app.stage.addChild(vignette)
+
+	function updateVignette() {
+		vignette.clear()
+		const vignetteHeight = app.screen.height * 0.4
+		
+		// Draw top vignette fade
+		for (let i = 0; i < vignetteHeight; i++) {
+			const alpha = (1 - i / vignetteHeight) * 0.8
+			vignette.rect(0, i, app.screen.width, 1)
+			vignette.fill({ color: '#121213', alpha })
+		}
+	}
+
+	updateVignette()
 
 	// Main container for the game grid
 	const gridContainer = new Container()
@@ -105,7 +124,8 @@ class Tween {
 
 	// Position grid horizontally centered
 	const gridWidth = GRID_WIDTH * (SQUARE_SIZE + SQUARE_SPACING) - SQUARE_SPACING
-	gridContainer.x = Math.max(20, (app.screen.width - gridWidth) / 2)
+	const baseGridX = Math.max(20, (app.screen.width - gridWidth) / 2)
+	gridContainer.x = baseGridX
 
 	// Create rows dynamically as needed
 	const squares = []
@@ -358,8 +378,24 @@ class Tween {
 			}
 		}
 
-		// Update camera position
-		gridContainer.y = -cameraState.y
+		// Update idle timer and bobble effect
+		timeSinceLastInput += deltaTime
+		
+		if (!gameState.isSubmitting) {
+			const bobbleTime = timeSinceLastInput / 1000
+			cameraState.bobbleX = Math.sin(bobbleTime * 2) * 8
+			cameraState.bobbleY = Math.cos(bobbleTime * 1.5) * 6
+			cameraState.bobbleRotation = Math.sin(bobbleTime * 1.2) * 0.01
+		} else {
+			cameraState.bobbleX = 0
+			cameraState.bobbleY = 0
+			cameraState.bobbleRotation = 0
+		}
+
+		// Update camera position with bobble
+		gridContainer.y = -cameraState.y + cameraState.bobbleY
+		gridContainer.x = baseGridX + cameraState.bobbleX
+		gridContainer.rotation = cameraState.bobbleRotation
 
 		// Update square visuals
 		for (let row = 0; row < squares.length; row++) {
