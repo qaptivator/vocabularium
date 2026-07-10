@@ -349,6 +349,10 @@ class Tween {
 			gameState.currentRow++
 			gameState.currentLetters = []
 			gameState.isSubmitting = false
+			// Ensure the new row exists
+			if (!squares[gameState.currentRow]) {
+				createRow(gameState.currentRow)
+			}
 			updateOutlineVisibility()
 			updateCamera()
 		}, rowData.length * 150 + 300)
