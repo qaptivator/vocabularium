@@ -379,18 +379,14 @@ class Tween {
 		}
 
 		// Update idle timer and bobble effect
-		timeSinceLastInput += deltaTime
-		
 		if (!gameState.isSubmitting) {
-			const bobbleTime = timeSinceLastInput / 1000
-			cameraState.bobbleX = Math.sin(bobbleTime * 2) * 8
-			cameraState.bobbleY = Math.cos(bobbleTime * 1.5) * 6
-			cameraState.bobbleRotation = Math.sin(bobbleTime * 1.2) * 0.01
-		} else {
-			cameraState.bobbleX = 0
-			cameraState.bobbleY = 0
-			cameraState.bobbleRotation = 0
+			timeSinceLastInput += deltaTime
 		}
+		
+		const bobbleTime = timeSinceLastInput / 1000
+		cameraState.bobbleX = Math.sin(bobbleTime * 2) * 8
+		cameraState.bobbleY = Math.cos(bobbleTime * 1.5) * 6
+		cameraState.bobbleRotation = Math.sin(bobbleTime * 1.2) * 0.01
 
 		// Update camera position with bobble
 		gridContainer.y = -cameraState.y + cameraState.bobbleY
