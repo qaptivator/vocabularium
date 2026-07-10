@@ -3,7 +3,6 @@ import { Application, Container, Graphics, Text } from 'pixi.js'
 const GRID_WIDTH = 5
 const SQUARE_SIZE = 60
 const SQUARE_SPACING = 10
-const ROWS = 6
 
 const LETTER_STATUSES = {
 	CORRECT: '#6aaa64',
@@ -46,6 +45,10 @@ class Tween {
 		return 1 - (1 - t) * (1 - t)
 	}
 
+	easeInOutQuad(t) {
+		return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t
+	}
+
 	update(deltaTime) {
 		this.elapsed += deltaTime
 		const progress = Math.min(this.elapsed / this.duration, 1)
@@ -57,6 +60,8 @@ class Tween {
 			easedProgress = this.easeOutElastic(progress)
 		} else if (this.easing === 'easeOutBack') {
 			easedProgress = this.easeOutBack(progress)
+		} else if (this.easing === 'easeInOutQuad') {
+			easedProgress = this.easeInOutQuad(progress)
 		}
 
 		for (const key in this.props) {
@@ -84,6 +89,7 @@ class Tween {
 	}
 
 	const tweens = []
+	const cameraState = { y: 0 }
 
 	// Main container for the game grid
 	const gridContainer = new Container()
@@ -97,21 +103,21 @@ class Tween {
 	const boxesContainer = new Container()
 	gridContainer.addChild(boxesContainer)
 
-	// Position grid in center
+	// Position grid horizontally centered
 	const gridWidth = GRID_WIDTH * (SQUARE_SIZE + SQUARE_SPACING) - SQUARE_SPACING
 	gridContainer.x = Math.max(20, (app.screen.width - gridWidth) / 2)
-	gridContainer.y = Math.max(20, (app.screen.height - ROWS * (SQUARE_SIZE + SQUARE_SPACING)) / 2)
 
-	// Create all grid squares (6 rows x 5 columns)
+	// Create rows dynamically as needed
 	const squares = []
-	const squareAnimStates = [] // Track animation state of each square
+	const squareAnimStates = []
 
-	for (let row = 0; row < ROWS; row++) {
+	function createRow(rowIndex) {
 		const rowSquares = []
 		const rowAnimStates = []
+		const y = rowIndex * (SQUARE_SIZE + SQUARE_SPACING)
+
 		for (let col = 0; col < GRID_WIDTH; col++) {
 			const x = col * (SQUARE_SIZE + SQUARE_SPACING)
-			const y = row * (SQUARE_SIZE + SQUARE_SPACING)
 
 			// Outline placeholder (never tweens, stays in outlinesContainer)
 			const outline = new Graphics()
@@ -120,6 +126,7 @@ class Tween {
 			outline.pivot.set(SQUARE_SIZE / 2, SQUARE_SIZE / 2)
 			outline.rect(-SQUARE_SIZE / 2, -SQUARE_SIZE / 2, SQUARE_SIZE, SQUARE_SIZE)
 			outline.stroke({ color: '#3a3a3c', width: 2 })
+			outline.alpha = 0 // Will be set to 1 when this is the current row
 			outlinesContainer.addChild(outline)
 
 			// Tweened square container
@@ -159,14 +166,44 @@ class Tween {
 			square.bg = bg
 			square.glow = glow
 			square.letterText = letterText
+			square.outline = outline
 
 			boxesContainer.addChild(square)
 			rowSquares.push(square)
 			rowAnimStates.push({ scale: 1, glowAlpha: 0, rotation: 0, skewX: 0, bgAlpha: 1 })
 		}
+
 		squares.push(rowSquares)
 		squareAnimStates.push(rowAnimStates)
 	}
+
+	// Create first row
+	createRow(0)
+
+	function updateOutlineVisibility() {
+		// Hide all outlines
+		for (let i = 0; i < outlinesContainer.children.length; i++) {
+			outlinesContainer.children[i].alpha = 0
+		}
+		// Show only current row outlines
+		const currentRowStartIndex = gameState.currentRow * GRID_WIDTH
+		for (let i = 0; i < GRID_WIDTH; i++) {
+			if (currentRowStartIndex + i < outlinesContainer.children.length) {
+				outlinesContainer.children[currentRowStartIndex + i].alpha = 1
+			}
+		}
+	}
+
+	// Update camera to center on current row
+	function updateCamera() {
+		const targetY = gameState.currentRow * (SQUARE_SIZE + SQUARE_SPACING) - (app.screen.height / 2 - SQUARE_SIZE / 2)
+		const cameraTween = new Tween(cameraState, 250, 'easeInOutQuad')
+		cameraTween.to({ y: targetY })
+		tweens.push(cameraTween)
+	}
+
+	updateOutlineVisibility()
+	updateCamera()
 
 
 
@@ -175,12 +212,17 @@ class Tween {
 			return
 		}
 
+		// Ensure row exists
+		if (!squares[gameState.currentRow]) {
+			createRow(gameState.currentRow)
+		}
+
 		gameState.currentLetters.push(letter)
 		const colIndex = gameState.currentLetters.length - 1
 		const square = squares[gameState.currentRow][colIndex]
 		const animState = squareAnimStates[gameState.currentRow][colIndex]
 
-		// Set text immediately
+		// Set the letter text
 		square.letterText.text = letter.toUpperCase()
 
 		// Show the background with gray color
@@ -215,12 +257,13 @@ class Tween {
 		const square = squares[gameState.currentRow][colIndex]
 		const animState = squareAnimStates[gameState.currentRow][colIndex]
 
-		// Rotate out and fade
-		const tween = new Tween(animState, 200, 'easeOut')
+		// Rotate out and fade - more exaggerated
+		const tween = new Tween(animState, 250, 'easeOut')
 		tween.to({ 
-			rotation: 0.1,
-			scale: 0.9,
-			bgAlpha: 0
+			rotation: 0.3,
+			scale: 0.6,
+			bgAlpha: 0,
+			skewX: -0.2
 		})
 		tweens.push(tween)
 
@@ -235,7 +278,7 @@ class Tween {
 			animState.rotation = 0
 			animState.skewX = 0
 			animState.bgAlpha = 1
-		}, 200)
+		}, 250)
 	}
 
 	function submitRow() {
@@ -266,26 +309,28 @@ class Tween {
 			square.bg.fill({ color: statusColor })
 			square.bg.stroke({ color: statusColor, width: 2 })
 
-				// Shake and scale tween
-				animState.scale = 0.8
-				animState.rotation = Math.random() * 0.2 - 0.1
-				animState.glowAlpha = 0.6
+			// Shake and scale tween - more exaggerated
+			animState.scale = 0.5
+			animState.rotation = Math.random() * 0.4 - 0.2
+			animState.glowAlpha = 0.8
 
-				const tween = new Tween(animState, 500, 'easeOutElastic')
-				tween.to({
-					scale: 1,
-					rotation: 0,
-					glowAlpha: 0
-				})
-				tweens.push(tween)
+			const tween = new Tween(animState, 600, 'easeOutElastic')
+			tween.to({
+				scale: 1,
+				rotation: 0,
+				glowAlpha: 0
+			})
+			tweens.push(tween)
 			}, colIndex * 150)
 		})
 
-		// Move to next row
+		// Move to next row and camera
 		setTimeout(() => {
 			gameState.currentRow++
 			gameState.currentLetters = []
 			gameState.isSubmitting = false
+			updateOutlineVisibility()
+			updateCamera()
 		}, rowData.length * 150 + 300)
 	}
 
@@ -313,19 +358,24 @@ class Tween {
 			}
 		}
 
-		// Update square visuals
-		for (let row = 0; row < ROWS; row++) {
-			for (let col = 0; col < GRID_WIDTH; col++) {
-				const square = squares[row][col]
-				const animState = squareAnimStates[row][col]
+		// Update camera position
+		gridContainer.y = -cameraState.y
 
-				square.scale.set(animState.scale)
-				square.rotation = animState.rotation
-				square.skew.x = animState.skewX
-				square.glow.alpha = animState.glowAlpha
-				square.glow.scale.set(1 + animState.glowAlpha * 0.5)
-				square.bg.alpha = animState.bgAlpha
-				square.letterText.alpha = animState.bgAlpha
+		// Update square visuals
+		for (let row = 0; row < squares.length; row++) {
+			for (let col = 0; col < GRID_WIDTH; col++) {
+				if (squares[row] && squares[row][col]) {
+					const square = squares[row][col]
+					const animState = squareAnimStates[row][col]
+
+					square.scale.set(animState.scale)
+					square.rotation = animState.rotation
+					square.skew.x = animState.skewX
+					square.glow.alpha = animState.glowAlpha
+					square.glow.scale.set(1 + animState.glowAlpha * 0.5)
+					square.bg.alpha = animState.bgAlpha
+					square.letterText.alpha = animState.bgAlpha
+				}
 			}
 		}
 	})
